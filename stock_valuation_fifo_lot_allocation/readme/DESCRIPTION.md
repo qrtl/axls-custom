@@ -15,9 +15,9 @@ as the layer quantity):
 
 - incoming layers: the lot's received quantity (`qty_base`), and the value
   prorated on it;
-- outgoing layers: the quantity the FIFO run consumed from the lot (the
-  increase of `qty_consumed` on the lot's incoming move lines), and the value
-  that brings each lot of the receipts it consumed from to its remaining value
+- outgoing layers: the quantity and value the FIFO run consumed from the lot
+  (the increase of `qty_consumed` and `value_consumed` on the lot's incoming
+  move lines), plus *Rounding adjustment* rows on the receipts it consumed from
   (see Known issues);
 - value-only layers (landed cost, price difference, revaluation): no quantity,
   and the value prorated on the remaining quantity of the lots in scope: those
@@ -26,7 +26,8 @@ as the layer quantity):
 
 The ledger satisfies the following invariants:
 
-- per layer, the allocations add up to the layer value;
+- per layer, the allocations other than adjustment rows add up to the layer
+  value;
 - per lot, the allocations add up to the lot's remaining value
   (`stock.move.line.value_remaining`).
 

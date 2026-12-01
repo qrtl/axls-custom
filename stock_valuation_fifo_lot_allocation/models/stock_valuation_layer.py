@@ -2,6 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html)
 
 import logging
+import math
 from collections import defaultdict
 
 from odoo import _, api, fields, models
@@ -159,39 +160,6 @@ class StockValuationLayer(models.Model):
             )
         return {}, self._prorate_value(self._get_lot_remaining_qty_at_layer())
 
-    def _get_lot_true_up_amounts(self, consumed_before, consumed):
-        """Return the amount per lot of an outgoing layer that brings each lot of
-        the receipts it consumed from to its remaining value.
-
-        :param consumed_before: {receipt move line: (qty_consumed, value_consumed)}
-            before the FIFO run
-        :param consumed: {lot: value the FIFO run consumed from it, negative}
-        """
-        self.ensure_one()
-        moves = self.env["stock.move"].browse(
-            {
-                ml.move_id.id
-                for ml, (qty_before, __) in consumed_before.items()
-                if ml.qty_consumed != qty_before
-            }
-        )
-        lots = moves.move_line_ids.lot_id
-        gaps = self.env["stock.valuation.lot.allocation"]._get_lot_gaps(lots)
-        amounts = {lot: gaps.get(lot.id, 0.0) for lot in lots}
-        currency = self.currency_id
-        for lot, amount in amounts.items():
-            # Beyond a rounding step, the ledger had drifted for another reason.
-            drift = abs(amount - consumed.get(lot, 0.0))
-            if currency.compare_amounts(drift, currency.rounding) > 0:
-                _logger.warning(
-                    "Lot %s: the allocation of layer %s differs from the consumed "
-                    "value by %s.",
-                    lot.display_name,
-                    self.id,
-                    drift,
-                )
-        return amounts
-
     def _prepare_lot_allocation_vals(self, amounts, quantities, **values):
         """Round the amounts so that they add up to the layer value, the remainder
         going to the largest share.
@@ -240,13 +208,45 @@ class StockValuationLayer(models.Model):
         return self.env["stock.valuation.lot.allocation"].sudo().create(vals_list)
 
     @api.model
-    def _balance_lot_allocations(self):
-        """Charge each lot's residual gap to an opening adjustment row on its last
-        incoming layer, so that the per-lot invariant holds exactly.
+    def _round_lot_gaps(self, gaps, currency):
+        """Round the gaps so that they add up to their rounded total, each to one
+        of its two nearest steps, rounding up the ones closest to the next step.
+        """
+        rounded = {
+            lot_id: float_round(
+                gap, precision_rounding=currency.rounding, rounding_method="DOWN"
+            )
+            for lot_id, gap in gaps.items()
+        }
+        need = currency.round(sum(gaps.values()) - sum(rounded.values()))
+        steps = round(abs(need) / currency.rounding)
+        step = math.copysign(currency.rounding, need)
+        residuals = {
+            lot_id: gap - rounded[lot_id]
+            for lot_id, gap in gaps.items()
+            if (gap - rounded[lot_id]) * need > 0
+        }
+        for lot_id in sorted(residuals, key=lambda x: (-abs(residuals[x]), x))[:steps]:
+            rounded[lot_id] += step
+        return rounded
+
+    @api.model
+    def _balance_lot_allocations(self, lots=None, description=None):
+        """Charge the gap of each lot, or of the given ones, to an adjustment row on
+        its last incoming layer, so that the per-lot invariant holds.
         """
         allocations = self.env["stock.valuation.lot.allocation"].sudo()
+        gaps_by_currency = defaultdict(dict)
+        for lot_id, gap in allocations._get_lot_gaps(lots).items():
+            currency = self.env["stock.lot"].browse(lot_id).company_id.currency_id
+            gaps_by_currency[currency][lot_id] = gap
+        gaps = {}
+        for currency, currency_gaps in gaps_by_currency.items():
+            gaps.update(self._round_lot_gaps(currency_gaps, currency))
         vals_list = []
-        for lot_id, gap in allocations._get_lot_gaps().items():
+        for lot_id, gap in gaps.items():
+            if not gap:
+                continue
             layer = self.sudo().search(
                 [("lot_ids", "in", lot_id), ("quantity", ">", 0)],
                 order="id desc",
@@ -260,20 +260,38 @@ class StockValuationLayer(models.Model):
                     gap,
                 )
                 continue
-            # The adjustment is not part of the layer value, so it is not rounded
-            # to it.
-            gap = layer.currency_id.round(gap)
-            if not layer.currency_id.is_zero(gap):
-                vals_list.append(
-                    {
-                        "lot_id": lot_id,
-                        "valuation_layer_id": layer.id,
-                        "allocated_amount": gap,
-                        "description": _("Opening allocation adjustment"),
-                        "is_opening_adjustment": True,
-                    }
+            vals_list.append(
+                {
+                    "lot_id": lot_id,
+                    "valuation_layer_id": layer.id,
+                    "allocated_amount": gap,
+                    "description": description or _("Opening allocation adjustment"),
+                    "is_adjustment": True,
+                }
+            )
+        return allocations.create(vals_list)
+
+    def _adjust_lot_rounding(self, lots):
+        """Balance the lots of the receipts an outgoing layer consumed from.
+
+        FIFO rounds what it takes from a receipt as a whole, the ledger rounds
+        each lot's share of a value-only layer, so the two can part by a step.
+        """
+        self.ensure_one()
+        adjustments = self._balance_lot_allocations(
+            lots, _("Rounding adjustment: %s", self.description)
+        )
+        currency = self.currency_id
+        for adjustment in adjustments:
+            amount = adjustment.allocated_amount
+            if currency.compare_amounts(abs(amount), currency.rounding) > 0:
+                _logger.warning(
+                    "Lot %s: the rounding adjustment of %s after layer %s exceeds "
+                    "a rounding step.",
+                    adjustment.lot_id.display_name,
+                    amount,
+                    self.id,
                 )
-        allocations.create(vals_list)
 
     @api.model
     def _cron_backfill_lot_allocations(self, limit):

@@ -78,7 +78,7 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
         )
         for layer in layers.filtered("lot_allocation_ids"):
             allocations = layer.lot_allocation_ids.filtered(
-                lambda x: not x.is_opening_adjustment
+                lambda x: not x.is_adjustment
             )
             self.assertAlmostEqual(
                 sum(allocations.mapped("allocated_amount")), layer.value, places=2
@@ -206,8 +206,8 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
         self._assert_invariant()
 
     def test_delivery_after_rounded_landed_cost(self):
-        """A delivered lot nets to zero though FIFO rounded the shared receipt value
-        differently from the landed cost split."""
+        """When FIFO rounds the shared receipt value differently from the landed
+        cost split, the rounding is moved between the lots on their own receipt."""
         __, move_in = self.create_picking("in", ["001", "002"], ml_qty=1.0, price=100.0)
         receipt = move_in.stock_valuation_layer_ids
         landed_cost = self._create_value_only_layer(0.11, move=move_in, layer=receipt)
@@ -215,9 +215,17 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
             self._get_split(landed_cost), {"001": (0.05, 0.0), "002": (0.06, 0.0)}
         )
         __, move_out = self.create_picking("out", ["001"], ml_qty=1.0)
+        layer = move_out.stock_valuation_layer_ids
+        self.assertEqual(self._get_split(layer), {"001": (-100.06, -1.0)})
+        adjustments = self._get_allocations().filtered("is_adjustment")
+        self.assertEqual(adjustments.valuation_layer_id, receipt)
         self.assertEqual(
-            self._get_split(move_out.stock_valuation_layer_ids),
-            {"001": (-100.05, -1.0), "002": (-0.01, 0.0)},
+            {x.lot_id.name: x.allocated_amount for x in adjustments},
+            {"001": 0.01, "002": -0.01},
+        )
+        self.assertEqual(
+            set(adjustments.mapped("description")),
+            {"Rounding adjustment: %s" % layer.description},
         )
         for name, value in (("001", 0.0), ("002", 100.05)):
             allocations = self._get_allocations(lot=self._get_lot(name))
@@ -282,7 +290,7 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
         layers._cron_backfill_lot_allocations(2000)
         self.assertEqual(self._get_split(layer_1), {"001": (50.0, 5.0)})
         self.assertEqual(len(layer_2.lot_allocation_ids), 1)
-        self.assertFalse(self._get_allocations().filtered("is_opening_adjustment"))
+        self.assertFalse(self._get_allocations().filtered("is_adjustment"))
         self._assert_invariant()
 
     def test_balancing_pass(self):
@@ -294,9 +302,7 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
         self._get_allocations(layer=layer, lot=lot_2).allocated_amount = 100.0
         self.env["stock.valuation.layer"]._balance_lot_allocations()
         for lot, gap in ((lot_1, 50.0), (lot_2, -50.0)):
-            adjustment = self._get_allocations(lot=lot).filtered(
-                "is_opening_adjustment"
-            )
+            adjustment = self._get_allocations(lot=lot).filtered("is_adjustment")
             self.assertEqual(adjustment.allocated_amount, gap)
             self.assertEqual(adjustment.allocated_quantity, 0.0)
         self._assert_invariant()

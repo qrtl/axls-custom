@@ -14,7 +14,7 @@
                 <field name="allocated_quantity" sum="Allocated Quantity" />
                 <field name="product_uom_id" groups="uom.group_uom" />
                 <field name="allocated_amount" sum="Allocated Amount" />
-                <field name="is_opening_adjustment" optional="hide" />
+                <field name="is_adjustment" optional="hide" />
                 <field name="company_id" groups="base.group_multi_company" />
                 <field name="currency_id" invisible="1" />
             </tree>
@@ -44,9 +44,9 @@
                 <field name="valuation_layer_id" />
                 <field name="description" />
                 <filter
-                    name="opening_adjustment"
-                    string="Opening Adjustments"
-                    domain="[('is_opening_adjustment', '=', True)]"
+                    name="adjustment"
+                    string="Adjustments"
+                    domain="[('is_adjustment', '=', True)]"
                 />
                 <group expand="0" string="Group By">
                     <filter

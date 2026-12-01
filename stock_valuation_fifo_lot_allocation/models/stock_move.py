@@ -49,13 +49,18 @@ class StockMove(models.Model):
             layers |= layer
             if not layer or not layer._is_lot_allocation_applicable():
                 continue
-            consumed = defaultdict(float)
+            # Charge each lot what the FIFO run consumed from it.
+            amounts = defaultdict(float)
             quantities = defaultdict(float)
+            receipt_moves = self.env["stock.move"]
             for ml, (qty_before, value_before) in consumed_before.items():
-                consumed[ml.lot_id] -= ml.value_consumed - value_before
+                if ml.qty_consumed == qty_before:
+                    continue
+                amounts[ml.lot_id] -= ml.value_consumed - value_before
                 quantities[ml.lot_id] -= ml.qty_consumed - qty_before
-            amounts = layer._get_lot_true_up_amounts(consumed_before, consumed)
+                receipt_moves |= ml.move_id
             self.env["stock.valuation.lot.allocation"].sudo().create(
                 layer._prepare_lot_allocation_vals(amounts, quantities)
             )
+            layer._adjust_lot_rounding(receipt_moves.move_line_ids.lot_id)
         return layers

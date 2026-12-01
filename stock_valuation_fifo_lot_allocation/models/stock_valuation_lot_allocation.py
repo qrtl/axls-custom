@@ -33,9 +33,10 @@ class StockValuationLotAllocation(models.Model):
         help="Share of the valuation layer quantity that belongs to the lot/serial, "
         "in the product UoM and signed as the layer quantity.",
     )
-    is_opening_adjustment = fields.Boolean(
-        help="Balancing row created by the backfill. It is attached to an incoming "
-        "layer of the lot but is not part of that layer's value."
+    is_adjustment = fields.Boolean(
+        help="Balancing row, from the backfill or from the rounding of a delivery. "
+        "It is attached to an incoming layer of the lot but is not part of that "
+        "layer's value."
     )
     actual_date = fields.Date(related="valuation_layer_id.actual_date", store=True)
     description = fields.Char()

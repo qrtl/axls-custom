@@ -391,10 +391,10 @@ UoM, signed as the layer quantity):</p>
 <ul class="simple">
 <li>incoming layers: the lot’s received quantity (<tt class="docutils literal">qty_base</tt>), and the
 value prorated on it;</li>
-<li>outgoing layers: the quantity the FIFO run consumed from the lot (the
-increase of <tt class="docutils literal">qty_consumed</tt> on the lot’s incoming move lines), and
-the value that brings each lot of the receipts it consumed from to
-its remaining value (see Known issues);</li>
+<li>outgoing layers: the quantity and value the FIFO run consumed from
+the lot (the increase of <tt class="docutils literal">qty_consumed</tt> and <tt class="docutils literal">value_consumed</tt> on
+the lot’s incoming move lines), plus <em>Rounding adjustment</em> rows on
+the receipts it consumed from (see Known issues);</li>
 <li>value-only layers (landed cost, price difference, revaluation): no
 quantity, and the value prorated on the remaining quantity of the
 lots in scope: those of the layer’s move (landed cost), of the move
@@ -403,7 +403,8 @@ of the layer it corrects (price difference), or of the whole product
 </ul>
 <p>The ledger satisfies the following invariants:</p>
 <ul class="simple">
-<li>per layer, the allocations add up to the layer value;</li>
+<li>per layer, the allocations other than adjustment rows add up to the
+layer value;</li>
 <li>per lot, the allocations add up to the lot’s remaining value
 (<tt class="docutils literal">stock.move.line.value_remaining</tt>).</li>
 </ul>
@@ -485,11 +486,15 @@ differ, e.g. a landed cost of JPY 11 on a receipt of two serials at 100:</p>
 <li>the first serial delivered is charged 106 (half of 211, rounded),
 leaving 105 on the other.</li>
 </ul>
-<p>To keep each lot equal to its remaining value, the allocation of a
-delivery brings every lot of the receipts it consumed from to its
-remaining value: the serial delivered gets -105, and the serial still in
-stock a value-only row of -1. A lot can therefore carry rows from a
-delivery it was not part of, worth at most a rounding step each.</p>
+<p>The delivery is still charged 106, so that it adds up to its layer
+value. Right after it, each lot of the receipts it consumed from whose
+ledger differs from its remaining value gets an adjustment row on its
+own last incoming layer, described as <em>Rounding adjustment: *: here +1
+for the serial delivered and -1 for the one still in stock, both on the
+receipt. Like the opening adjustments of the backfill, these rows carry
+no quantity, are not part of their layer’s value, and take its date, so
+they appear on the receipt date although the delivery caused them.
+Filter on *Adjustments</em> to list them.</p>
 <p>Until a lot is out of stock, its remaining value may have more decimals
 than the currency, so the ledger matches it to within a rounding step
 only.</p>

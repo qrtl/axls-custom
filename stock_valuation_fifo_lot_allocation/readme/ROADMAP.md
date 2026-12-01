@@ -8,11 +8,14 @@ JPY 11 on a receipt of two serials at 100:
 - the first serial delivered is charged 106 (half of 211, rounded), leaving 105
   on the other.
 
-To keep each lot equal to its remaining value, the allocation of a delivery
-brings every lot of the receipts it consumed from to its remaining value: the
-serial delivered gets -105, and the serial still in stock a value-only row of
--1. A lot can therefore carry rows from a delivery it was not part of, worth
-at most a rounding step each.
+The delivery is still charged 106, so that it adds up to its layer value. Right
+after it, each lot of the receipts it consumed from whose ledger differs from
+its remaining value gets an adjustment row on its own last incoming layer,
+described as *Rounding adjustment: <delivery>*: here +1 for the serial
+delivered and -1 for the one still in stock, both on the receipt. Like the
+opening adjustments of the backfill, these rows carry no quantity, are not part
+of their layer's value, and take its date, so they appear on the receipt date
+although the delivery caused them. Filter on *Adjustments* to list them.
 
 Until a lot is out of stock, its remaining value may have more decimals than the
 currency, so the ledger matches it to within a rounding step only.
