@@ -1,7 +1,8 @@
 Go to *Inventory > Reporting > Lot Valuation Allocation*.
 
 The list is grouped by lot/serial number and ordered by actual date. Each line
-drills through to the valuation layer it comes from, and the group totals equal
+drills through to the valuation layer it comes from and to its transfer (for a
+price difference, the receipt it corrects), and the group totals equal
 the lot's remaining value and quantity. The pivot view breaks the allocated
 amount and quantity down by lot and period.
 

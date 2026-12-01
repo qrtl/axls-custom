@@ -44,6 +44,24 @@ class StockValuationLotAllocation(models.Model):
     product_uom_id = fields.Many2one(related="product_id.uom_id")
     company_id = fields.Many2one(related="valuation_layer_id.company_id", store=True)
     currency_id = fields.Many2one(related="valuation_layer_id.currency_id")
+    picking_id = fields.Many2one(
+        "stock.picking",
+        "Transfer",
+        compute="_compute_picking_id",
+        store=True,
+        index=True,
+    )
+
+    @api.depends(
+        "valuation_layer_id.stock_move_id.picking_id",
+        "valuation_layer_id.stock_valuation_layer_id.stock_move_id.picking_id",
+    )
+    def _compute_picking_id(self):
+        for rec in self:
+            layer = rec.valuation_layer_id
+            # A price difference layer has no move of its own.
+            move = layer.stock_move_id or layer.stock_valuation_layer_id.stock_move_id
+            rec.picking_id = move.picking_id
 
     @api.model
     def _get_lot_gaps(self, lots=None):

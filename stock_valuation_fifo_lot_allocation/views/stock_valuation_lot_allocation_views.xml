@@ -11,6 +11,7 @@
                 <field name="lot_id" widget="many2one" />
                 <field name="description" />
                 <field name="valuation_layer_id" widget="many2one" />
+                <field name="picking_id" widget="many2one" optional="show" />
                 <field name="allocated_quantity" sum="Allocated Quantity" />
                 <field name="product_uom_id" groups="uom.group_uom" />
                 <field name="allocated_amount" sum="Allocated Amount" />
@@ -42,6 +43,7 @@
                 <field name="lot_id" />
                 <field name="product_id" />
                 <field name="valuation_layer_id" />
+                <field name="picking_id" />
                 <field name="description" />
                 <filter
                     name="adjustment"
@@ -53,6 +55,11 @@
                         name="groupby_lot"
                         string="Lot/Serial Number"
                         context="{'group_by': 'lot_id'}"
+                    />
+                    <filter
+                        name="groupby_picking"
+                        string="Transfer"
+                        context="{'group_by': 'picking_id'}"
                     />
                     <filter
                         name="groupby_product"

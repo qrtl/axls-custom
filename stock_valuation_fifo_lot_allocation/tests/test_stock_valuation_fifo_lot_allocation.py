@@ -200,6 +200,10 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
         }
         for layer, split in expected.items():
             self.assertEqual(self._get_split(layer), split)
+        # The price difference layer has no move: the transfer comes from the
+        # layer it corrects.
+        for layer in (landed_cost, price_difference):
+            self.assertEqual(layer.lot_allocation_ids.picking_id, move_in.picking_id)
         self._reallocate(landed_cost | price_difference)
         for layer, split in expected.items():
             self.assertEqual(self._get_split(layer), split)
