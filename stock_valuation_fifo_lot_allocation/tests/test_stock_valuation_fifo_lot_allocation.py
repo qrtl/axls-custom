@@ -205,6 +205,27 @@ class TestStockValuationLotAllocation(TestStockValuationFifoCommon):
             self.assertEqual(self._get_split(layer), split)
         self._assert_invariant()
 
+    def test_delivery_after_rounded_landed_cost(self):
+        """A delivered lot nets to zero though FIFO rounded the shared receipt value
+        differently from the landed cost split."""
+        __, move_in = self.create_picking("in", ["001", "002"], ml_qty=1.0, price=100.0)
+        receipt = move_in.stock_valuation_layer_ids
+        landed_cost = self._create_value_only_layer(0.11, move=move_in, layer=receipt)
+        self.assertEqual(
+            self._get_split(landed_cost), {"001": (0.05, 0.0), "002": (0.06, 0.0)}
+        )
+        __, move_out = self.create_picking("out", ["001"], ml_qty=1.0)
+        self.assertEqual(
+            self._get_split(move_out.stock_valuation_layer_ids),
+            {"001": (-100.05, -1.0), "002": (-0.01, 0.0)},
+        )
+        for name, value in (("001", 0.0), ("002", 100.05)):
+            allocations = self._get_allocations(lot=self._get_lot(name))
+            self.assertAlmostEqual(
+                sum(allocations.mapped("allocated_amount")), value, places=2
+            )
+        self._assert_invariant()
+
     def test_product_revaluation(self):
         """A product revaluation goes to every lot in stock."""
         self.create_picking("in", ["001"], ml_qty=5.0, price=10.0)

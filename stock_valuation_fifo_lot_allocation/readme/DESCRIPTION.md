@@ -15,9 +15,10 @@ as the layer quantity):
 
 - incoming layers: the lot's received quantity (`qty_base`), and the value
   prorated on it;
-- outgoing layers: the quantity and value the FIFO run consumed from the lot
-  (the increase of `qty_consumed` and `value_consumed` on the lot's incoming
-  move lines);
+- outgoing layers: the quantity the FIFO run consumed from the lot (the
+  increase of `qty_consumed` on the lot's incoming move lines), and the value
+  that brings each lot of the receipts it consumed from to its remaining value
+  (see Known issues);
 - value-only layers (landed cost, price difference, revaluation): no quantity,
   and the value prorated on the remaining quantity of the lots in scope: those
   of the layer's move (landed cost), of the move of the layer it corrects (price

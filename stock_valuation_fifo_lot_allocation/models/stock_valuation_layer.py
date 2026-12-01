@@ -159,6 +159,39 @@ class StockValuationLayer(models.Model):
             )
         return {}, self._prorate_value(self._get_lot_remaining_qty_at_layer())
 
+    def _get_lot_true_up_amounts(self, consumed_before, consumed):
+        """Return the amount per lot of an outgoing layer that brings each lot of
+        the receipts it consumed from to its remaining value.
+
+        :param consumed_before: {receipt move line: (qty_consumed, value_consumed)}
+            before the FIFO run
+        :param consumed: {lot: value the FIFO run consumed from it, negative}
+        """
+        self.ensure_one()
+        moves = self.env["stock.move"].browse(
+            {
+                ml.move_id.id
+                for ml, (qty_before, __) in consumed_before.items()
+                if ml.qty_consumed != qty_before
+            }
+        )
+        lots = moves.move_line_ids.lot_id
+        gaps = self.env["stock.valuation.lot.allocation"]._get_lot_gaps(lots)
+        amounts = {lot: gaps.get(lot.id, 0.0) for lot in lots}
+        currency = self.currency_id
+        for lot, amount in amounts.items():
+            # Beyond a rounding step, the ledger had drifted for another reason.
+            drift = abs(amount - consumed.get(lot, 0.0))
+            if currency.compare_amounts(drift, currency.rounding) > 0:
+                _logger.warning(
+                    "Lot %s: the allocation of layer %s differs from the consumed "
+                    "value by %s.",
+                    lot.display_name,
+                    self.id,
+                    drift,
+                )
+        return amounts
+
     def _prepare_lot_allocation_vals(self, amounts, quantities, **values):
         """Round the amounts so that they add up to the layer value, the remainder
         going to the largest share.

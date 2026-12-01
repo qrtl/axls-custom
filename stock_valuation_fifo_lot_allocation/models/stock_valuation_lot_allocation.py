@@ -45,19 +45,26 @@ class StockValuationLotAllocation(models.Model):
     currency_id = fields.Many2one(related="valuation_layer_id.currency_id")
 
     @api.model
-    def _get_lot_gaps(self):
-        """Return {lot_id: remaining value - allocated amount}."""
+    def _get_lot_gaps(self, lots=None):
+        """Return {lot_id: remaining value - allocated amount}, for the given lots
+        or all of them."""
         gaps = defaultdict(float)
+        lot_domain = [("lot_id", "in", lots.ids)] if lots is not None else []
         groups = (
             self.env["stock.move.line"]
             .sudo()
             .read_group(
-                [("qty_remaining", ">", 0)], ["value_remaining:sum"], ["lot_id"]
+                [("qty_remaining", ">", 0)] + lot_domain,
+                ["value_remaining:sum"],
+                ["lot_id"],
             )
         )
         for group in groups:
             if group["lot_id"]:
                 gaps[group["lot_id"][0]] += group["value_remaining"]
-        for group in self.sudo().read_group([], ["allocated_amount:sum"], ["lot_id"]):
+        groups = self.sudo().read_group(
+            lot_domain, ["allocated_amount:sum"], ["lot_id"]
+        )
+        for group in groups:
             gaps[group["lot_id"][0]] -= group["allocated_amount"]
         return gaps
