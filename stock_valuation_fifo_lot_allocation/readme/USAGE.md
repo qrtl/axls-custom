@@ -16,6 +16,12 @@ already have allocations are skipped, so deleting that parameter fills in
 whatever is missing on the next run; to rebuild the ledger from scratch, delete
 the allocation records and the parameter.
 
+Do not validate outgoing moves until the backfill is complete, that is until
+the system parameter is `-1`. An outgoing move validated earlier charges the
+whole value of a receipt not yet backfilled as a rounding adjustment, and the
+backfill then skips that receipt. If this happens, rebuild the ledger from
+scratch as described above.
+
 Past FIFO runs are not recorded per layer, so the backfill reconstructs them:
 
 - incoming layers: as above, exact;

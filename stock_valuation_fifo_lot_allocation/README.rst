@@ -42,24 +42,24 @@ each lot carries the value it does.
 Each allocation row carries an amount and a quantity (in the product
 UoM, signed as the layer quantity):
 
--  incoming layers: the lot's received quantity (``qty_base``), and the
-   value prorated on it;
--  outgoing layers: the quantity and value the FIFO run consumed from
-   the lot (the increase of ``qty_consumed`` and ``value_consumed`` on
-   the lot's incoming move lines), plus *Rounding adjustment* rows on
-   the receipts it consumed from (see Known issues);
--  value-only layers (landed cost, price difference, revaluation): no
-   quantity, and the value prorated on the remaining quantity of the
-   lots in scope: those of the layer's move (landed cost), of the move
-   of the layer it corrects (price difference), or of the whole product
-   (product revaluation).
+- incoming layers: the lot's received quantity (``qty_base``), and the
+  value prorated on it;
+- outgoing layers: the quantity and value the FIFO run consumed from the
+  lot (the increase of ``qty_consumed`` and ``value_consumed`` on the
+  lot's incoming move lines), plus *Rounding adjustment* rows on the
+  receipts it consumed from (see Known issues);
+- value-only layers (landed cost, price difference, revaluation): no
+  quantity, and the value prorated on the remaining quantity of the lots
+  in scope: those of the layer's move (landed cost), of the move of the
+  layer it corrects (price difference), or of the whole product (product
+  revaluation).
 
 The ledger satisfies the following invariants:
 
--  per layer, the allocations other than adjustment rows add up to the
-   layer value;
--  per lot, the allocations add up to the lot's remaining value
-   (``stock.move.line.value_remaining``).
+- per layer, the allocations other than adjustment rows add up to the
+  layer value;
+- per lot, the allocations add up to the lot's remaining value
+  (``stock.move.line.value_remaining``).
 
 **Table of contents**
 
@@ -89,20 +89,25 @@ Layers that already have allocations are skipped, so deleting that
 parameter fills in whatever is missing on the next run; to rebuild the
 ledger from scratch, delete the allocation records and the parameter.
 
+Do not validate outgoing moves until the backfill is complete, that is
+until the system parameter is ``-1``. An outgoing move validated earlier
+charges the whole value of a receipt not yet backfilled as a rounding
+adjustment, and the backfill then skips that receipt. If this happens,
+rebuild the ledger from scratch as described above.
+
 Past FIFO runs are not recorded per layer, so the backfill reconstructs
 them:
 
--  incoming layers: as above, exact;
--  outgoing layers: a lot received once is charged its delivered
-   quantity at the rate of its receipt line
-   (``value_consumed / qty_consumed``), and the lots received several
-   times (e.g. through a lot revaluation) share the rest of the layer
-   value, prorated on their quantity;
--  value-only layers: prorated on what the lots held when the layer was
-   posted, that is their current remaining quantity plus what later
-   deliveries took from them. A lot received several times keeps its
-   current remaining quantity, as which receipt the later deliveries
-   drew on is not known.
+- incoming layers: as above, exact;
+- outgoing layers: a lot received once is charged its delivered quantity
+  at the rate of its receipt line (``value_consumed / qty_consumed``),
+  and the lots received several times (e.g. through a lot revaluation)
+  share the rest of the layer value, prorated on their quantity;
+- value-only layers: prorated on what the lots held when the layer was
+  posted, that is their current remaining quantity plus what later
+  deliveries took from them. A lot received several times keeps its
+  current remaining quantity, as which receipt the later deliveries drew
+  on is not known.
 
 This is exact as long as no value (landed cost, price difference,
 revaluation) landed on a receipt after its first delivery, and, for a
@@ -130,9 +135,9 @@ lot leaves. The ledger splits a value-only layer (landed cost, price
 difference, revaluation) per lot, rounded per lot. The two roundings can
 differ, e.g. a landed cost of JPY 11 on a receipt of two serials at 100:
 
--  the ledger gives the serials 5 and 6;
--  the first serial delivered is charged 106 (half of 211, rounded),
-   leaving 105 on the other.
+- the ledger gives the serials 5 and 6;
+- the first serial delivered is charged 106 (half of 211, rounded),
+  leaving 105 on the other.
 
 The delivery is still charged 106, so that it adds up to its layer
 value. Right after it, each lot of the receipts it consumed from whose
