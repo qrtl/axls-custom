@@ -1,7 +1,7 @@
 # Copyright 2024 Quartile
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class PurchaseOrder(models.Model):
@@ -12,6 +12,12 @@ class PurchaseOrder(models.Model):
     )
     need_acceptance_test = fields.Boolean(compute="_compute_need_acceptance_test")
 
+    @api.depends(
+        "company_id.enable_acceptance_tester_check",
+        "order_line.product_id",
+        "order_line.qty_received",
+        "order_line.product_qty",
+    )
     def _compute_need_acceptance_test(self):
         for order in self:
             order.need_acceptance_test = False
